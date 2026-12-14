@@ -2,13 +2,14 @@ import { Stack } from "expo-router";
 import { useContext, useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
 import { AuthProvider } from "../providers/AuthProvider";
+import { PhotoUploadProvider } from "../providers/PhotoUploadProvider";
 import {
   useFonts,
   Inter_400Regular,
   Inter_500Medium,
   Inter_700Bold,
 } from "@expo-google-fonts/inter";
-import { Text, View, Platform } from "react-native";
+import { Text, View, Platform, AppState } from "react-native";
 import {
   Provider as PaperProvider,
   ActivityIndicator,
@@ -22,6 +23,7 @@ import * as Notifications from "expo-notifications";
 
 import { AuthContext } from "../providers/AuthProvider";
 import { useRouter, useSegments, usePathname } from "expo-router";
+import { canUseNativeScheduler, canUseOperations } from '../utils/moduleAccess';
 
 enableScreens();
 
@@ -34,31 +36,16 @@ Notifications.setNotificationHandler({
   }),
 });
 
-function AuthGate() {
-  const { authIsBootstrapping, currentUser } = useContext(AuthContext);
-  const router = useRouter();
-  const segments = useSegments(); // e.g. ['login'] or ['jobs']
-  const pathname = usePathname();
+export function AuthGate() {
+  const { authIsBootstrapping, currentUser, refreshCurrentUser } = useContext(AuthContext);
 
   useEffect(() => {
-    if (authIsBootstrapping) return;
-
-    // Define which routes do NOT require auth
-    const inAuthArea = [
-      "login",
-      "signup",
-      "forgot-password",
-      "(public)",
-    ].includes((segments[0] as string) || "");
-
-    if (currentUser && inAuthArea && pathname !== "/jobs") {
-      // already logged in → send to jobs
-      router.replace("/jobs");
-    } else if (!currentUser && !inAuthArea && pathname !== "/login") {
-      // not logged in → keep them on login
-      router.replace("/login");
-    }
-  }, [authIsBootstrapping, currentUser, segments, router]);
+    if (!currentUser?.isProjectManager) return;
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') void refreshCurrentUser().catch(() => {});
+    });
+    return () => listener.remove();
+  }, [currentUser?.id, currentUser?.isProjectManager, refreshCurrentUser]);
 
   if (authIsBootstrapping) {
     return (
@@ -68,8 +55,23 @@ function AuthGate() {
     );
   }
 
-  // Once bootstrapped, render the normal stack; redirects above will have run
-  return <Stack screenOptions={{ headerShown: false }} />;
+  // Protected routes also remove restricted screens from the back stack. This
+  // prevents deep links or Android Back from reopening operations in only-mode.
+  return <Stack screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="index" />
+    <Stack.Protected guard={!currentUser}>
+      <Stack.Screen name="login" /><Stack.Screen name="signup" /><Stack.Screen name="forgot-password" />
+    </Stack.Protected>
+    <Stack.Protected guard={!!currentUser}>
+      <Stack.Screen name="(tabs)" /><Stack.Screen name="user-profile" />
+      <Stack.Screen name="change-password" /><Stack.Screen name="module-access" />
+    </Stack.Protected>
+    <Stack.Protected guard={canUseNativeScheduler(currentUser)}><Stack.Screen name="scheduler" /></Stack.Protected>
+    <Stack.Protected guard={canUseOperations(currentUser)}>
+      <Stack.Screen name="my-airports" /><Stack.Screen name="my-documents" /><Stack.Screen name="job-success" />
+      <Stack.Screen name="job-details/[jobId]/index" /><Stack.Screen name="job-details/[jobId]/comments" />
+    </Stack.Protected>
+  </Stack>;
 }
 
 export default function Layout() {
@@ -98,7 +100,7 @@ export default function Layout() {
       <SafeAreaProvider>
         <PaperProvider>
           <AuthProvider>
-            <AuthGate />
+            <PhotoUploadProvider><AuthGate /></PhotoUploadProvider>
             <StatusBar style="auto" />
             {/* <Toast
                 config={toastConfig}

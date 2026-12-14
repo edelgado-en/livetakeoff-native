@@ -4,6 +4,7 @@ import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { View, Text, StyleSheet, Platform } from "react-native";
 
 import { AuthContext } from "../../providers/AuthProvider";
+import { canUseOperations, canUseNativeScheduler } from '../../utils/moduleAccess';
 
 export default function TabsLayout() {
   const { currentUser } = useContext(AuthContext);
@@ -32,7 +33,7 @@ export default function TabsLayout() {
         tabBarShowLabel: false,
       }}
     >
-      <Tabs.Screen
+      <Tabs.Protected guard={canUseOperations(currentUser)}><Tabs.Screen
         name="jobs"
         options={{
           tabBarIcon: ({ color }) => (
@@ -58,8 +59,12 @@ export default function TabsLayout() {
             </View>
           ),
         }}
-      />
-
+      /></Tabs.Protected>
+      <Tabs.Protected guard={canUseNativeScheduler(currentUser)}>
+        <Tabs.Screen name="schedule" options={{ tabBarStyle: { display: 'none' }, tabBarIcon: ({ color }) => <View style={styles.tabIcon}>
+          <Ionicons name="calendar-outline" size={24} color={color} /><Text style={styles.tabLabel}>Scheduler</Text>
+        </View> }} />
+      </Tabs.Protected>
       <Tabs.Screen
         name="more"
         options={{

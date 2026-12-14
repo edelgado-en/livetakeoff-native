@@ -30,8 +30,12 @@ function load(relative, mocks, fetch) {
   const module = { exports: {} };
   vm.runInNewContext(compiled, {
     module, exports: module.exports,
-    require: (name) => Object.hasOwn(mocks, name) ? mocks[name] : require(name),
-    fetch, AbortController, setTimeout, clearTimeout, console,
+    require: (name) => {
+      if (Object.hasOwn(mocks, name)) return mocks[name];
+      if (name.startsWith('.')) return load(path.relative(root, path.resolve(path.dirname(filename), name + '.ts')), mocks, fetch);
+      return require(name);
+    },
+    fetch, AbortController, FormData, setTimeout, clearTimeout, console,
   }, { filename });
   return module.exports;
 }
@@ -90,14 +94,18 @@ test('network failures do not retry login or send duplicate email requests', asy
 
 function provider(fetch) {
   const writes = [];
+  const stored = new Map();
   const secureStore = {
-    getItemAsync: async () => null,
-    setItemAsync: async (key, value) => writes.push([key, value]),
-    deleteItemAsync: async () => {},
+    getItemAsync: async key => stored.get(key) || null,
+    setItemAsync: async (key, value) => { writes.push([key, value]); stored.set(key, value); },
+    deleteItemAsync: async key => { stored.delete(key); },
   };
   const { AuthProvider, AuthContext } = load('providers/AuthProvider.tsx', {
     'expo-secure-store': secureStore,
     '../services/loginService': service(fetch),
+    '../utils/photoUploadQueue': { photoUploadQueue: { setOwner: async () => {} } },
+    'react-native-toast-message': {},
+    'expo-router': { router: { replace() {} } },
   }, fetch);
   let auth;
   function Capture() { auth = React.useContext(AuthContext); return null; }
@@ -133,6 +141,6 @@ test('provider retains normal token storage and authenticated profile lookup', a
   });
   const result = await auth.login(credentials.username, credentials.password);
   assert.equal(result.kind, 'authenticated');
-  assert.deepEqual(result.user, user);
+  assert.equal(JSON.stringify(result.user), JSON.stringify(user));
   assert.deepEqual(writes, [['accessToken', 'new-access'], ['refreshToken', 'new-refresh']]);
 });

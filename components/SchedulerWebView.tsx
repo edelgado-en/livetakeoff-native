@@ -1,0 +1,138 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { WebView, WebViewMessageEvent } from 'react-native-webview';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import { useAuth } from '../hooks/useAuth';
+import { canUseNativeScheduler } from '../utils/moduleAccess';
+import { isSchedulerPage, parseSchedulerMessage, schedulerResponseScript, SCHEDULER_CHANNEL, SCHEDULER_WEB_URL } from '../utils/schedulerBridge';
+import { executeSchedulerRequest, schedulerFailure } from '../services/schedulerService';
+
+export default function SchedulerWebView() {
+  const { currentUser, refreshCurrentUser, logout } = useAuth();
+  const web = useRef<WebView>(null);
+  const [attempt, setAttempt] = useState(0), [error, setError] = useState('');
+  const [verified, setVerified] = useState(false), [ready, setReady] = useState(false);
+  const current = useRef(currentUser);
+  current.current = currentUser;
+  const run = useRef({ active: true, controllers: new Set<AbortController>(), ids: new Set<string>() });
+
+  useEffect(() => {
+    const generation = { active: true, controllers: new Set<AbortController>(), ids: new Set<string>() };
+    run.current = generation;
+    setError(''); setVerified(false); setReady(false);
+    refreshCurrentUser().then(user => {
+      if (!generation.active) return;
+      if (canUseNativeScheduler(user)) setVerified(true);
+      else setError('Scheduler access is unavailable. Ask an administrator to review your access.');
+    }).catch(() => { if (generation.active) setError('Unable to check your access. Check your connection and retry.'); });
+    return () => { generation.active = false; generation.controllers.forEach(controller => controller.abort()); };
+  }, [currentUser?.id, attempt, refreshCurrentUser]);
+
+  useEffect(() => {
+    if (!verified || ready || error) return;
+    const timer = setTimeout(() => setError('Scheduler could not load. Check your connection and retry.'), 25000);
+    return () => clearTimeout(timer);
+  }, [verified, ready, error]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active' && ready) {
+        void refreshCurrentUser().then(user => {
+          if (canUseNativeScheduler(user)) web.current?.injectJavaScript("window.dispatchEvent(new Event('focus'));true;");
+        }).catch(() => {});
+      }
+    });
+    return () => subscription.remove();
+  }, [ready, refreshCurrentUser]);
+
+  const onMessage = useCallback(async (event: WebViewMessageEvent) => {
+    if (!isSchedulerPage(event.nativeEvent.url) || !canUseNativeScheduler(current.current) || event.nativeEvent.data.length > 512000) return;
+    let raw;
+    try { raw = JSON.parse(event.nativeEvent.data); } catch { return; }
+    if (raw?.channel === SCHEDULER_CHANNEL && raw.kind === 'ready') { setReady(true); return; }
+    const message = parseSchedulerMessage(event.nativeEvent.data);
+    const generation = run.current;
+    if (!message || !generation.active || generation.ids.has(message.id)) return;
+    const owner = current.current?.id;
+    const assertActive = () => {
+      if (!generation.active || current.current?.id !== owner || !canUseNativeScheduler(current.current)) throw new Error('Scheduler session changed');
+    };
+    if (generation.controllers.size >= 20) {
+      web.current?.injectJavaScript(schedulerResponseScript({ id: message.id, ok: false, status: 429, data: { detail: 'Please wait for the current requests to finish.' } }));
+      return;
+    }
+    generation.ids.add(message.id);
+    // Retain a bounded replay window; a page always generates fresh request IDs.
+    if (generation.ids.size > 2000) generation.ids.delete(generation.ids.values().next().value!);
+    const controller = new AbortController();
+    generation.controllers.add(controller);
+    const timeout = setTimeout(() => controller.abort(), 40000);
+    let exportedFile: string | null = null;
+    let shared = false;
+    try {
+      let data = await executeSchedulerRequest(message, { signal: controller.signal, assertActive });
+      clearTimeout(timeout);
+      assertActive();
+      if (message.kind === 'export') {
+        const format = message.params!.export_format;
+        if (!FileSystem.cacheDirectory || !await Sharing.isAvailableAsync()) throw new Error('Sharing unavailable');
+        assertActive();
+        const directory = `${FileSystem.cacheDirectory}scheduler-exports/`;
+        await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+        // Do not delete a just-shared file while the receiving app is reading it.
+        // Expire our own older cache files on the next export instead.
+        const staleBefore = Date.now() / 1000 - 86400;
+        for (const name of await FileSystem.readDirectoryAsync(directory)) {
+          if (!/^scheduler-history-[\w-]+\.(csv|json)$/.test(name)) continue;
+          const info = await FileSystem.getInfoAsync(directory + name);
+          if (info.exists && info.modificationTime < staleBefore) await FileSystem.deleteAsync(directory + name, { idempotent: true });
+        }
+        exportedFile = `${directory}scheduler-history-${message.id}.${format}`;
+        await FileSystem.writeAsStringAsync(exportedFile, String(data));
+        assertActive();
+        await Sharing.shareAsync(exportedFile, { mimeType: format === 'csv' ? 'text/csv' : 'application/json', dialogTitle: 'Scheduler history', UTI: format === 'csv' ? 'public.comma-separated-values-text' : 'public.json' });
+        shared = true;
+        data = null;
+      }
+      assertActive();
+      web.current?.injectJavaScript(schedulerResponseScript({ id: message.id, ok: true, data }));
+    } catch (failure) {
+      if (!generation.active || current.current?.id !== owner) return;
+      const result = schedulerFailure(failure);
+      web.current?.injectJavaScript(schedulerResponseScript({ id: message.id, ok: false, ...result }));
+      if (result.status === 401) void logout();
+      else if (result.status === 403) void refreshCurrentUser().catch(() => {});
+    } finally {
+      clearTimeout(timeout); generation.controllers.delete(controller);
+      if (exportedFile && !shared) void FileSystem.deleteAsync(exportedFile, { idempotent: true }).catch(() => {});
+    }
+  }, [logout, refreshCurrentUser]);
+
+  return <View style={styles.container}>
+    {verified && !error && <WebView key={`${currentUser?.id}-${attempt}`} ref={web} source={{ uri: SCHEDULER_WEB_URL }}
+      style={styles.container} onMessage={onMessage} incognito sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false}
+      originWhitelist={['*']} onShouldStartLoadWithRequest={navigation => isSchedulerPage(navigation.url)}
+      onNavigationStateChange={navigation => { if (!isSchedulerPage(navigation.url)) setError('Scheduler opened an unexpected page. Please retry.'); }}
+      onError={() => setError('Scheduler could not load. Check your connection and retry.')}
+      onHttpError={event => { if (isSchedulerPage(event.nativeEvent.url)) setError('Scheduler is temporarily unavailable. Please retry.'); }}
+      onContentProcessDidTerminate={() => setError('Scheduler was interrupted. Reload to see the latest saved information.')}
+      onRenderProcessGone={() => setError('Scheduler was interrupted. Reload to see the latest saved information.')}
+      javaScriptEnabled domStorageEnabled setSupportMultipleWindows={false} allowFileAccess={false}
+      allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false} mixedContentMode="never"
+      allowsBackForwardNavigationGestures={false} webviewDebuggingEnabled={__DEV__} />}
+    {(!ready || !!error) && <View style={styles.notice}>
+      {error ? <><Text accessibilityRole="alert" style={styles.message}>{error}</Text>
+        <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={() => setAttempt(value => value + 1)}><Text style={styles.buttonText}>Retry</Text></TouchableOpacity></>
+        : <><ActivityIndicator color="#EF4444" /><Text style={styles.message}>Loading Scheduler…</Text></>}
+    </View>}
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  notice: { ...StyleSheet.absoluteFillObject, backgroundColor: '#F1F5F9', justifyContent: 'center', alignItems: 'center', padding: 24, gap: 20 },
+  message: { color: '#334155', fontSize: 16, lineHeight: 24, textAlign: 'center' },
+  button: { backgroundColor: '#EF4444', paddingVertical: 14, paddingHorizontal: 28, borderRadius: 8 },
+  buttonText: { color: 'white', fontWeight: '600', fontSize: 16 },
+});

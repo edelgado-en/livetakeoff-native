@@ -13,6 +13,7 @@ import { useRouter } from "expo-router";
 import { useAuth } from "../../hooks/useAuth";
 import { AuthContext } from "../../providers/AuthProvider";
 import { MaterialIcons } from "@expo/vector-icons";
+import { canUseNativeScheduler, canUseOperations } from '../../utils/moduleAccess';
 
 const getCurrentYear = () => new Date().getFullYear();
 
@@ -34,6 +35,10 @@ export default function MoreScreen() {
         <Text>{currentUser.email}</Text>
 
         <View style={styles.section}>
+          {canUseNativeScheduler(currentUser) && <TouchableOpacity accessibilityRole="button" style={styles.card} onPress={() => router.push('/scheduler')}>
+            <View style={styles.cardContent}><MaterialIcons name="calendar-today" size={22} color="#6B7280" /><Text style={styles.cardText}>Scheduler</Text></View>
+            <MaterialIcons name="chevron-right" size={24} color="#6B7280" />
+          </TouchableOpacity>}
           <TouchableOpacity
             style={styles.card}
             onPress={() => router.push("/user-profile")}
@@ -56,7 +61,7 @@ export default function MoreScreen() {
             <MaterialIcons name="chevron-right" size={24} color="#6B7280" />
           </TouchableOpacity>
 
-          {(currentUser.isInternalCoordinator ||
+          {canUseOperations(currentUser) && (currentUser.isInternalCoordinator ||
             currentUser.isProjectManager) && (
             <>
               <TouchableOpacity

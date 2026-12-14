@@ -1,3 +1,6 @@
+import { captureTime, createPhotoSelection, uploadPhotoSelection, uploadErrorStatus, PhotoSelection, SelectedPhoto } from '../../../utils/photoUpload';
+import { usePhotoUploads } from '../../../providers/PhotoUploadProvider';
+import PendingJobPhotos from '../../../components/PendingJobPhotos';
 import {
   View,
   Text,
@@ -311,8 +314,17 @@ export default function JobDetailsScreen() {
   const [loading, setLoading] = useState(true);
 
   const [photos, setPhotos] = useState([]);
+  const uploadQueue = usePhotoUploads();
+  const displayedPhotos = Array.from(new Map([
+    ...uploadQueue.selections.filter(selection => selection.jobId === String(jobId)).flatMap(selection => selection.photos),
+    ...photos,
+  ].map(photo => [photo.id, photo])).values());
   const [images, setImages] = useState<string[]>([]);
   const [imageUploadLoading, setImageUploadLoading] = useState(false);
+  const [photoUploadStatus, setPhotoUploadStatus] = useState("");
+  const photoSelection = useRef<PhotoSelection | null>(null);
+  const photoUploadBusy = useRef(false);
+  const photoMetadata = useRef<Record<string, SelectedPhoto>>({});
 
   const [cancelLoading, setCancelLoading] = useState(false);
 
@@ -547,9 +559,11 @@ export default function JobDetailsScreen() {
   };
 
   const fetchPhotos = async () => {
+    const alreadyConfirmed = uploadQueue.selections.filter(selection => selection.jobId === String(jobId)).flatMap(selection => selection.photos.map(photo => String(photo.id)));
     try {
       const response = await httpService.get(`/job-photos/${jobId}/`);
       setPhotos(response.results || []);
+      await uploadQueue.galleryRefreshed(String(jobId), alreadyConfirmed);
     } catch (err) {
       console.error("Failed to fetch photos", err);
     }
@@ -564,33 +578,56 @@ export default function JobDetailsScreen() {
     }
   };
 
-  const handleUploadPictures = async () => {
-    const formData = new FormData();
-
-    // Convert each image URI into a blob and append
-    for (const uri of images) {
-      const filename = uri.split("/").pop() || "photo.jpg";
-      const match = /\.(\w+)$/.exec(filename || "");
-      const type = match ? `image/${match[1]}` : `image`;
-
-      formData.append("photo", {
-        uri,
-        name: filename,
-        type,
-      } as any); // React Native's FormData needs this cast
-    }
-
+  const uploadWithAppOpen = async () => {
+    if (photoUploadBusy.current || images.length === 0) return;
+    photoUploadBusy.current = true;
     setImageUploadLoading(true);
-
+    const selection = photoSelection.current || createPhotoSelection(images.map(uri => photoMetadata.current[uri] || { uri }));
+    photoSelection.current = selection;
+    const owner = uploadQueue.owner;
     try {
-      await httpService.post(`/job-photos/upload/${jobId}/`, formData);
-
+      await uploadPhotoSelection(String(jobId), selection, setPhotoUploadStatus, () => {
+        if (!owner || uploadQueue.owner !== owner) throw new Error('Photo upload account changed');
+      });
       setImages([]);
-
-      fetchPhotos();
+      photoSelection.current = null;
+      photoMetadata.current = {};
+      if (selection.entries.some(entry => entry.fallback)) Alert.alert("Photos uploaded", "Some photos were uploaded at their original size because compression was unavailable.");
     } catch (error) {
-      Alert.alert("Error", "Failed to upload pictures. Please try again.");
+      setImages(selection.entries.filter(entry => !entry.done).map(entry => entry.original.uri));
+      if (!selection.started) photoSelection.current = null;
+      const status = uploadErrorStatus(error);
+      Alert.alert("Upload incomplete", status === 406
+        ? "This job has reached its photo limit. Your remaining photos are still selected."
+        : status === 403 ? "You do not have permission to upload photos for this job."
+        : "Your remaining photos are still selected. Tap Retry upload to continue.");
+      setPhotoUploadStatus(`${selection.entries.filter(entry => entry.done).length}/${selection.entries.length} saved. Retry to finish uploading.`);
     } finally {
+      fetchPhotos();
+      photoUploadBusy.current = false;
+      setImageUploadLoading(false);
+    }
+  };
+
+  const handleUploadPictures = async () => {
+    if (photoUploadBusy.current || images.length === 0) return;
+    if (photoSelection.current) { await uploadWithAppOpen(); return; }
+    photoUploadBusy.current = true;
+    setImageUploadLoading(true);
+    setPhotoUploadStatus('Saving selected photos on this phone…');
+    try {
+      await uploadQueue.enqueue(String(jobId), job?.tailNumber || `Job ${jobId}`, images.map(uri => photoMetadata.current[uri] || { uri }));
+      setImages([]);
+      photoMetadata.current = {};
+      setPhotoUploadStatus('');
+    } catch {
+      setPhotoUploadStatus('Your photos are still selected. Retry, or upload with the app open.');
+      Alert.alert('Could not save photos for background upload', 'Your selected photos have not been removed. You can retry or upload with LiveTakeoff open.', [
+        { text: 'Keep selected', style: 'cancel' },
+        { text: 'Upload with app open', onPress: () => { void uploadWithAppOpen(); } },
+      ]);
+    } finally {
+      photoUploadBusy.current = false;
       setImageUploadLoading(false);
     }
   };
@@ -862,10 +899,13 @@ export default function JobDetailsScreen() {
   };
 
   const pickImages = async () => {
+    if (photoUploadBusy.current || photoSelection.current) return;
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       allowsMultipleSelection: true,
+      selectionLimit: Math.max(1, 25 - images.length),
       quality: 1,
+      exif: true,
     });
 
     if (!result.canceled) {
@@ -875,11 +915,16 @@ export default function JobDetailsScreen() {
         return;
       }
 
+      result.assets.forEach(asset => {
+        // Retain only capture time, not the picker EXIF object or its GPS fields.
+        photoMetadata.current[asset.uri] = { uri: asset.uri, name: asset.fileName || undefined, type: asset.mimeType, takenAt: captureTime(asset.exif) };
+      });
       setImages((prev) => [...prev, ...uris]);
     }
   };
 
   const removeImage = (uri: string) => {
+    if (photoUploadBusy.current || photoSelection.current) return;
     Alert.alert("Remove Image", "Are you sure you want to remove this image?", [
       { text: "Cancel", style: "cancel" },
       {
@@ -1331,15 +1376,7 @@ export default function JobDetailsScreen() {
 
         {/* Pictures */}
         <View style={styles.card}>
-          {imageUploadLoading ? (
-            <LottieView
-              source={require("../../../assets/animations/progress-bar.json")}
-              autoPlay
-              loop
-              style={{ width: 150, height: 150, alignSelf: "center" }}
-            />
-          ) : (
-            <>
+          {photoUploadStatus ? <Text accessibilityLiveRegion="polite" style={{ paddingVertical: 8, color: "#4B5563" }}>{photoUploadStatus}</Text> : null}
               <View
                 style={{
                   flexDirection: "row",
@@ -1372,11 +1409,12 @@ export default function JobDetailsScreen() {
                       top: 1,
                     }}
                   >
-                    {photos.length}
+                    {displayedPhotos.length}
                   </Text>
                 </View>
                 <TouchableOpacity
                   onPress={pickImages}
+                  disabled={!!photoSelection.current || imageUploadLoading}
                   style={{
                     backgroundColor: "#ffffff",
                     borderWidth: 1,
@@ -1409,11 +1447,12 @@ export default function JobDetailsScreen() {
               >
                 {images.map((uri, index) => (
                   <View key={index} style={styles.imageWrapper}>
-                    <Image source={{ uri }} style={styles.image} />
+                    <Image source={{ uri }} resizeMethod="resize" style={styles.image} />
                     <IconButton
                       icon="close"
                       size={16}
                       onPress={() => removeImage(uri)}
+                      disabled={!!photoSelection.current || imageUploadLoading}
                       style={styles.removeButton}
                       iconColor="#fff"
                     />
@@ -1427,14 +1466,14 @@ export default function JobDetailsScreen() {
                   style={[styles.outlinedButton, { marginBottom: 20 }]}
                   labelStyle={styles.buttonLabel}
                   onPress={handleUploadPictures}
+                  disabled={imageUploadLoading}
                 >
-                  Upload Pictures
+                  {imageUploadLoading ? 'Saving photos…' : photoSelection.current ? "Retry upload" : "Add photos to job"}
                 </Button>
               )}
 
-              <ImageGallery images={photos} />
-            </>
-          )}
+              <PendingJobPhotos jobId={String(jobId)} />
+              <ImageGallery images={displayedPhotos} />
         </View>
 
         {/* {currentUser.canSeePrice &&

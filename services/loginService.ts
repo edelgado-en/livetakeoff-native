@@ -1,3 +1,5 @@
+import { API_BASE_URL } from './apiConfig';
+
 export type ReactivationNotice = {
   code: "customer_reactivation_required";
   title: string;
@@ -13,7 +15,7 @@ export type LoginResponse =
 export async function requestLogin(username: string, password: string): Promise<LoginResponse> {
   // This additive endpoint owns the shared recovery rules for web and mobile.
   // Keep the legacy /token/ endpoint unchanged for older installed apps.
-  const response = await fetch("https://api-livetakeoff.herokuapp.com/api/token/web/", {
+  const response = await fetch(`${API_BASE_URL}/token/web/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username, password }),

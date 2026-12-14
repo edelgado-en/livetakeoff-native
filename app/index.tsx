@@ -1,10 +1,11 @@
 import { Redirect } from 'expo-router';
 import { useAuth } from '../hooks/useAuth';
+import { signedInLanding } from '../utils/moduleAccess';
 
 export default function Index() {
-  const { token, authIsBootstrapping } = useAuth();
+  const { currentUser, authIsBootstrapping } = useAuth();
 
   if (authIsBootstrapping) return null;
 
-  return <Redirect href={token ? '/(tabs)/jobs' : '/login'} />;
+  return <Redirect href={currentUser ? signedInLanding(currentUser) : '/login'} />;
 }

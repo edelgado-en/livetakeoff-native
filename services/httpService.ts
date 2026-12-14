@@ -2,13 +2,18 @@ import * as SecureStore from 'expo-secure-store';
 import Toast from 'react-native-toast-message';
 import { router } from 'expo-router';
 
-const API_BASE_URL = 'https://api-livetakeoff.herokuapp.com/api';
+import { API_BASE_URL } from './apiConfig';
+export { API_BASE_URL } from './apiConfig';
+
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public data: unknown) { super(message); }
+}
 
 const getToken = async () => {
   return await SecureStore.getItemAsync('accessToken');
 };
 
-const refreshAccessToken = async () => {
+const refreshAccessToken = async (assertActive = () => {}) => {
   const refreshToken = await SecureStore.getItemAsync('refreshToken');
   if (!refreshToken) return null;
 
@@ -22,6 +27,7 @@ const refreshAccessToken = async () => {
     if (!res.ok) return null;
 
     const data = await res.json();
+    assertActive();
     await SecureStore.setItemAsync('accessToken', data.access);
     return data.access;
   } catch (err) {
@@ -29,20 +35,22 @@ const refreshAccessToken = async () => {
   }
 };
 
-const request = async (endpoint, options = {}) => {
+export const request = async (endpoint: string, options: RequestInit & { assertActive?: () => void; responseType?: 'text' } = {}) => {
   let token = await getToken();
   const method = (options.method || 'GET').toUpperCase();
   const isFormData = options.body instanceof FormData;
 
-  const makeRequest = async (accessTokenToUse) => {
+  const makeRequest = async (accessTokenToUse: string | null) => {
+    options.assertActive?.();
     const headers = {
       ...(method !== 'GET' && !isFormData && { 'Content-Type': 'application/json' }),
       ...(accessTokenToUse && { Authorization: `JWT ${accessTokenToUse}` }),
       ...options.headers,
     };
 
+    const { assertActive, responseType, ...fetchOptions } = options;
     return fetch(`${API_BASE_URL}${endpoint}`, {
-      ...options,
+      ...fetchOptions,
       method,
       headers,
     });
@@ -52,7 +60,9 @@ const request = async (endpoint, options = {}) => {
 
   // Handle expired token
   if (response.status === 401) {
-    const newToken = await refreshAccessToken();
+    options.assertActive?.();
+    const newToken = await refreshAccessToken(options.assertActive);
+    options.assertActive?.();
 
     if (newToken) {
       response = await makeRequest(newToken);
@@ -61,16 +71,20 @@ const request = async (endpoint, options = {}) => {
       await SecureStore.deleteItemAsync('refreshToken');
 
       router.replace('/login');
-      throw new Error('Session expired');
+      throw new ApiError('Session expired', 401, { detail: 'Please sign in again.' });
     }
   }
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`HTTP error: ${response.status} ${errorText}`);
+    let data: unknown;
+    try { data = JSON.parse(errorText); } catch { data = null; }
+    throw new ApiError(`HTTP error: ${response.status} ${errorText}`, response.status, data);
   }
 
   const text = await response.text();
+  options.assertActive?.();
+  if (options.responseType === 'text') return text;
   if (!text) return null;
 
   try {

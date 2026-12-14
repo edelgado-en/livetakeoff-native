@@ -2,10 +2,14 @@ import {
   createContext,
   useState,
   useEffect,
+  useRef,
+  useCallback,
   type ReactNode,
 } from "react";
 import * as SecureStore from "expo-secure-store";
 import { requestLogin, type ReactivationNotice } from "../services/loginService";
+import { photoUploadQueue } from "../utils/photoUploadQueue";
+import { request, ApiError } from '../services/httpService';
 
 type User = Record<string, any>;
 type LoginResult =
@@ -19,6 +23,7 @@ type AuthContextValue = {
   setCurrentUser: (user: User | null) => void;
   login: (email: string, password: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
+  refreshCurrentUser: () => Promise<User | null>;
 };
 
 export const AuthContext = createContext<AuthContextValue>({
@@ -30,12 +35,37 @@ export const AuthContext = createContext<AuthContextValue>({
     return { kind: "authenticated", user: null };
   },
   logout: async () => {},
+  refreshCurrentUser: async () => null,
 });
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [token, setToken] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [authIsBootstrapping, setAuthIsBootstrapping] = useState(true);
+  const session = useRef(0);
+  const userRequest = useRef(0);
+
+  const fetchCurrentUser = useCallback(async (): Promise<User | null> => {
+    const owner = session.current;
+    const sequence = ++userRequest.current;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15_000);
+    const assertActive = () => {
+      if (session.current !== owner) throw new Error('Account changed');
+    };
+    try {
+      const user = await request('/users/me', { signal: controller.signal, assertActive });
+      assertActive();
+      if (sequence === userRequest.current) setCurrentUser(user);
+      return user;
+    } catch (error) {
+      if (session.current === owner && error instanceof ApiError && error.status === 401) {
+        setCurrentUser(null);
+        setToken(null);
+      }
+      throw error;
+    } finally { clearTimeout(timeoutId); }
+  }, []);
 
   useEffect(() => {
     const loadToken = async () => {
@@ -43,7 +73,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const stored = await SecureStore.getItemAsync("accessToken");
         if (stored) {
           setToken(stored);
-          await fetchCurrentUser(stored);
+          await fetchCurrentUser();
         }
       } catch (err) {
         console.error("Error restoring session:", err);
@@ -52,50 +82,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
     };
     loadToken();
-  }, []);
-
-  const fetchCurrentUser = async (accessToken: string): Promise<User | null> => {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15_000);
-
-    try {
-      const res = await fetch(
-        "https://api-livetakeoff.herokuapp.com/api/users/me",
-        {
-          signal: controller.signal,
-          headers: {
-            Authorization: `JWT ${accessToken}`,
-          },
-        }
-      );
-
-      if (!res.ok) throw new Error("Failed to fetch user");
-      const userData = await res.json();
-      setCurrentUser(userData);
-
-      return userData; // ✅ return the user so login can return it too
-    } catch (err) {
-      console.error("Error fetching user:", err);
-      return null;
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  };
+  }, [fetchCurrentUser]);
 
   const login = async (email: string, password: string): Promise<LoginResult> => {
     const data = await requestLogin(email, password);
     // Inactive customers remain signed out until recovery and a new login.
     if (data.kind === "reactivation") return data;
 
+    // Stop the previous account's work before replacing device credentials.
+    session.current++;
+    await photoUploadQueue.setOwner(null);
     await SecureStore.setItemAsync("accessToken", data.access);
     await SecureStore.setItemAsync("refreshToken", data.refresh);
     setToken(data.access);
 
-    const user = await fetchCurrentUser(data.access); // ✅ now wait and return the result
+    const user = await fetchCurrentUser();
     return { kind: "authenticated", user };
   };
 
   const logout = async () => {
+    session.current++;
+    await photoUploadQueue.setOwner(null);
     await SecureStore.deleteItemAsync("accessToken");
     await SecureStore.deleteItemAsync("refreshToken");
     setToken(null);
@@ -111,6 +118,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         login,
         logout,
         authIsBootstrapping,
+        refreshCurrentUser: fetchCurrentUser,
       }}
     >
       {children}

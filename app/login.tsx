@@ -18,6 +18,7 @@ import { useRouter } from "expo-router";
 import { useAuth } from "../hooks/useAuth";
 import { TextInput } from "react-native-paper";
 import type { ReactivationNotice } from "../services/loginService";
+import { signedInLanding } from '../utils/moduleAccess';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -38,7 +39,7 @@ export default function LoginScreen() {
         setPassword("");
         setReactivation(result.notice);
       } else if (result.user) {
-        router.replace("/jobs"); // only after currentUser is set
+        router.replace(signedInLanding(result.user));
       } else {
         throw new Error("Could not fetch user");
       }

@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["JobPhotoTransferModule"],
+    "appDelegateSubscribers": ["JobPhotoTransferDelegate"]
+  },
+  "android": {
+    "modules": ["com.livetakeoff.phototransfer.JobPhotoTransferModule"]
+  }
+}
