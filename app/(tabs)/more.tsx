@@ -4,11 +4,10 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import React, { useContext } from "react";
-import Constants from "expo-constants";
+import * as Application from "expo-application";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../hooks/useAuth";
 import { AuthContext } from "../../providers/AuthProvider";
@@ -102,10 +101,7 @@ export default function MoreScreen() {
 
         <View style={styles.versionContainer}>
           <Text style={styles.versionText}>
-            Version {Constants.expoConfig?.version} (Build{" "}
-            {Platform.OS === "android"
-              ? Constants.expoConfig?.android?.versionCode
-              : Constants.expoConfig?.ios?.buildNumber})
+            Version {Application.nativeApplicationVersion} (Build {Application.nativeBuildVersion})
           </Text>
           <Text
             style={{

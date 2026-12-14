@@ -20,6 +20,7 @@ import {
 import LottieView from 'lottie-react-native';
 import { TextInput, RadioButton, ActivityIndicator, Button } from 'react-native-paper';
 import { useRouter } from 'expo-router';
+import { API_BASE_URL } from '../services/apiConfig';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -74,7 +75,7 @@ export default function SignupScreen() {
 
     setLoading(true);
     try {
-      const response = await fetch('https://api-livetakeoff.herokuapp.com/api/users/signup', {
+      const response = await fetch(`${API_BASE_URL}/users/signup`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

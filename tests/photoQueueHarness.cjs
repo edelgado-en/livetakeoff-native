@@ -32,7 +32,7 @@ function setup({ native = true, failCopy = false, prepareGate, failUpload = fals
     },
   };
   const mocks = {
-    'expo-secure-store': { getItemAsync: async () => 'test-token' },
+    '../services/sessionStorage': { getItemAsync: async () => 'test-token' },
     '../services/httpService': { default: http, API_BASE_URL: 'https://example.test/api' },
     '../modules/job-photo-transfer': { nativePhotoTransfer: nativeModule, nativeUploadResults: async () => clone([...records.values()]) },
     './photoQueueStore': { photoQueueStore: store },

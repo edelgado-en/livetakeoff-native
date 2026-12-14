@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '../services/sessionStorage';
+import { API_BASE_URL, isStaging } from '../services/apiConfig';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
@@ -10,7 +11,7 @@ export const useRegisterPushTokenOnce = () => {
 
   useEffect(() => {
     const register = async () => {
-      if (hasRegistered.current) return;
+      if (isStaging || hasRegistered.current) return;
 
       try {
         const accessToken = await SecureStore.getItemAsync('accessToken');
@@ -54,7 +55,7 @@ export const useRegisterPushTokenOnce = () => {
         ).data;
 
         if (token) {
-          await fetch('https://api-livetakeoff.herokuapp.com/api/users/push-token', {
+          await fetch(`${API_BASE_URL}/users/push-token`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',

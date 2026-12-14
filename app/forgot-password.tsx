@@ -17,6 +17,7 @@ import {
 } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { TextInput } from "react-native-paper";
+import { API_BASE_URL } from "../services/apiConfig";
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
@@ -36,7 +37,7 @@ export default function ForgotPasswordScreen() {
     setLoading(true);
 
     try {
-      await fetch("https://api-livetakeoff.herokuapp.com/api/forgot-password", {
+      await fetch(`${API_BASE_URL}/forgot-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userName: username, email: email }),

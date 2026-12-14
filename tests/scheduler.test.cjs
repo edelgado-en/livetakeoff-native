@@ -32,9 +32,39 @@ test('all coordinator and personal routes retain opaque review data and wall clo
  assert.equal(JSON.stringify(result.data),JSON.stringify(data));
  assert.equal(bridge.schedulerEndpoint(message({path:'plan/',params:{start:'2026-12-16',team_id:12,search:'x & y'}})),'/scheduler/plan/?start=2026-12-16&team_id=12&search=x%20%26%20y');
 });
+test('bridge allows the D1 Time Tracking routes and only their supported methods',()=>{
+ for(const path of ['time-tracking/v1/me/shifts/','time-tracking/v1/me/settings/','time-tracking/v1/employees/12/settings/']) {
+  assert.ok(bridge.parseSchedulerMessage(JSON.stringify(message({path}))),path);
+ }
+ const path='time-tracking/v1/employees/12/settings/';
+ assert.ok(bridge.parseSchedulerMessage(JSON.stringify(message({path,method:'PATCH'}))));
+ for(const request of [message({path,method:'DELETE'}),message({path:'time-tracking/v1/me/shifts/',method:'PATCH'}),message({path:'time-tracking/v1/punches/'})]) {
+  assert.equal(bridge.parseSchedulerMessage(JSON.stringify(request)),null);
+ }
+});
+test('personal timesheets and fix submissions are narrowly allowlisted', () => {
+ const parse = (method, path) => bridge.parseSchedulerMessage(JSON.stringify(message({ method, path })));
+ assert.ok(parse('GET', 'time-tracking/v1/me/timesheets/'));
+ assert.ok(parse('POST', 'time-tracking/v1/me/punch-corrections/'));
+ assert.ok(parse('POST', 'time-tracking/v1/me/punch-fix-requests/'));
+ assert.equal(parse('POST', 'time-tracking/v1/me/timesheets/'), null);
+ assert.equal(parse('GET', 'time-tracking/v1/me/punch-fix-requests/'), null);
+ assert.equal(parse('POST', 'time-tracking/v1/timesheets/1/approvals/'), null);
+});
 test('origin checks reject alternate domains, arbitrary pages, plaintext and credentials',()=>{
  assert.equal(bridge.isSchedulerPage('https://www.livetakeoff.com/native/scheduler?section=week'),true);
  for(const url of ['https://www.livetakeoff.com.evil.test/native/scheduler','https://evil.test/native/scheduler','https://www.livetakeoff.com/login','http://www.livetakeoff.com/native/scheduler','https://user:pass@www.livetakeoff.com/native/scheduler','javascript:alert(1)'])assert.equal(bridge.isSchedulerPage(url),false,url);
+});
+test('Android origin-only messages require the exact Scheduler top-level page',()=>{
+ const origin='https://time-tracking-d1--livetakeoff-staging.netlify.app';
+ const page=origin+'/native/scheduler';
+ const accepts=(source,top,platform='android')=>bridge.isSchedulerMessageSource(source,top,platform,page);
+ assert.equal(accepts(origin,page),true);
+ assert.equal(accepts(origin+'/',page+'?section=week'),true);
+ assert.equal(accepts(page,page,'ios'),true);
+ for(const top of ['', origin+'/login', 'https://example.test/native/scheduler']) assert.equal(accepts(origin,top),false);
+ for(const source of ['', origin+'/login', 'https://example.test', origin+'.example.test']) assert.equal(accepts(source,page),false);
+ assert.equal(accepts(origin,page,'ios'),false);
 });
 test('response injection cannot execute operational text as code',()=>{
  const input={id:'1',ok:true,data:{note:'</script><script>throw 1</script>\u2028";globalThis.hacked=true;'}};

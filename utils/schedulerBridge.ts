@@ -1,7 +1,8 @@
+import { SCHEDULER_WEB_URL } from '../services/apiConfig';
+
 export const SCHEDULER_CHANNEL = 'lto.scheduler.v1';
 export const SCHEDULER_PATH = '/native/scheduler';
-export const SCHEDULER_WEB_URL = typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_SCHEDULER_WEB_URL
-  ? process.env.EXPO_PUBLIC_SCHEDULER_WEB_URL : 'https://www.livetakeoff.com/native/scheduler';
+export { SCHEDULER_WEB_URL };
 
 export function isSchedulerPage(url: string, expected = SCHEDULER_WEB_URL): boolean {
   try {
@@ -9,6 +10,19 @@ export function isSchedulerPage(url: string, expected = SCHEDULER_WEB_URL): bool
     return actual.origin === target.origin && actual.pathname.replace(/\/$/, '') === SCHEDULER_PATH &&
       !actual.username && !actual.password && (actual.protocol === 'https:' || (typeof __DEV__ !== 'undefined' && __DEV__ && actual.protocol === 'http:'));
   } catch { return false; }
+}
+
+export function isSchedulerMessageSource(
+  sourceUrl: string,
+  topLevelUrl: string,
+  platform: string,
+  expected = SCHEDULER_WEB_URL,
+): boolean {
+  if (isSchedulerPage(sourceUrl, expected)) return true;
+  if (platform !== 'android' || !isSchedulerPage(topLevelUrl, expected)) return false;
+  // Android's WebMessageListener supplies the source origin, without the document path.
+  const origin = new URL(expected).origin;
+  return sourceUrl === origin || sourceUrl === `${origin}/`;
 }
 
 export type SchedulerMessage = {
@@ -46,7 +60,15 @@ export function parseSchedulerMessage(raw: string): SchedulerMessage | null {
     if (value?.channel !== SCHEDULER_CHANNEL || !['request', 'export'].includes(value.kind) ||
         typeof value.id !== 'string' || !/^[\w-]{1,100}$/.test(value.id) ||
         !['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].includes(value.method) ||
-        typeof value.path !== 'string' || !routes.some(route => route.test(value.path))) return null;
+        typeof value.path !== 'string') return null;
+    const timeTrackingRead = value.method === 'GET' && /^time-tracking\/v1\/me\/(shifts|settings|timesheets)\/$/.test(value.path);
+    const timeTrackingFix = value.method === 'POST' && /^time-tracking\/v1\/me\/punch-(fix-requests|corrections)\/$/.test(value.path);
+    const locationPermission = value.method === 'POST' && value.path === 'time-tracking/v1/me/location-permission/';
+    const nativePunch = ['GET', 'POST'].includes(value.method) &&
+      /^time-tracking\/v1\/me\/(location-notice|punches)\/$/.test(value.path);
+    const timeTrackingSettings = ['GET', 'PATCH'].includes(value.method) &&
+      /^time-tracking\/v1\/employees\/[1-9]\d*\/settings\/$/.test(value.path);
+    if (!routes.some(route => route.test(value.path)) && !timeTrackingRead && !timeTrackingFix && !locationPermission && !timeTrackingSettings && !nativePunch) return null;
     if (value.params != null && (Array.isArray(value.params) || typeof value.params !== 'object' ||
         Object.entries(value.params).some(([key, item]) => !/^[a-z_]+$/.test(key) ||
           (item != null && !['string', 'number', 'boolean'].includes(typeof item))))) return null;

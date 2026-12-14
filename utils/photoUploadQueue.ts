@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '../services/sessionStorage';
 import httpService, { API_BASE_URL } from '../services/httpService';
 import { nativePhotoTransfer, nativeUploadResults } from '../modules/job-photo-transfer';
 import { createPhotoSelection, preparePhoto, PHOTO_BATCH_SIZE, SelectedPhoto, uploadErrorStatus } from './photoUpload';

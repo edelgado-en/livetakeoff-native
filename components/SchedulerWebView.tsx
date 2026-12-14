@@ -1,25 +1,29 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useAuth } from '../hooks/useAuth';
 import { canUseNativeScheduler } from '../utils/moduleAccess';
-import { isSchedulerPage, parseSchedulerMessage, schedulerResponseScript, SCHEDULER_CHANNEL, SCHEDULER_WEB_URL } from '../utils/schedulerBridge';
+import { isSchedulerMessageSource, isSchedulerPage, parseSchedulerMessage, schedulerResponseScript, SCHEDULER_CHANNEL, SCHEDULER_WEB_URL } from '../utils/schedulerBridge';
 import { executeSchedulerRequest, schedulerFailure } from '../services/schedulerService';
+import { executeLocationPermissionRequest, executeOwnCorrection, executePunchRequest, LOCATION_PERMISSION_PATH, OWN_CORRECTION_PATH, PUNCH_PATH } from '../services/scheduler-punch';
+import { ApiError } from '../services/httpService';
 
 export default function SchedulerWebView() {
   const { currentUser, refreshCurrentUser, logout } = useAuth();
   const web = useRef<WebView>(null);
+  const topLevelUrl = useRef('');
   const [attempt, setAttempt] = useState(0), [error, setError] = useState('');
   const [verified, setVerified] = useState(false), [ready, setReady] = useState(false);
   const current = useRef(currentUser);
   current.current = currentUser;
-  const run = useRef({ active: true, controllers: new Set<AbortController>(), ids: new Set<string>() });
+  const run = useRef(newGeneration());
 
   useEffect(() => {
-    const generation = { active: true, controllers: new Set<AbortController>(), ids: new Set<string>() };
+    const generation = newGeneration();
     run.current = generation;
+    topLevelUrl.current = '';
     setError(''); setVerified(false); setReady(false);
     refreshCurrentUser().then(user => {
       if (!generation.active) return;
@@ -47,10 +51,14 @@ export default function SchedulerWebView() {
   }, [ready, refreshCurrentUser]);
 
   const onMessage = useCallback(async (event: WebViewMessageEvent) => {
-    if (!isSchedulerPage(event.nativeEvent.url) || !canUseNativeScheduler(current.current) || event.nativeEvent.data.length > 512000) return;
+    if (!isSchedulerMessageSource(event.nativeEvent.url, topLevelUrl.current, Platform.OS) || !canUseNativeScheduler(current.current) || event.nativeEvent.data.length > 512000) return;
     let raw;
     try { raw = JSON.parse(event.nativeEvent.data); } catch { return; }
-    if (raw?.channel === SCHEDULER_CHANNEL && raw.kind === 'ready') { setReady(true); return; }
+    if (raw?.channel === SCHEDULER_CHANNEL && raw.kind === 'ready') {
+      setReady(true);
+      web.current?.injectJavaScript("window.ltoSchedulerPunchReady = true; window.ltoSchedulerTimesheetsReady = true; window.ltoSchedulerLocationPermissionReady = true; window.dispatchEvent(new Event('lto-scheduler-punch-ready')); true;");
+      return;
+    }
     const message = parseSchedulerMessage(event.nativeEvent.data);
     const generation = run.current;
     if (!message || !generation.active || generation.ids.has(message.id)) return;
@@ -71,7 +79,19 @@ export default function SchedulerWebView() {
     let exportedFile: string | null = null;
     let shared = false;
     try {
-      let data = await executeSchedulerRequest(message, { signal: controller.signal, assertActive });
+      const punch = message.path === PUNCH_PATH;
+      const locationPermission = message.path === LOCATION_PERMISSION_PATH;
+      if ((punch || locationPermission || message.path === OWN_CORRECTION_PATH || [
+        'time-tracking/v1/me/location-notice/', 'time-tracking/v1/me/timesheets/', 'time-tracking/v1/me/punch-fix-requests/',
+      ].includes(message.path)) && current.current?.can_access_time_tracking !== true) {
+        throw new ApiError('Time Tracking unavailable', 403, { detail: 'Time Tracking is unavailable for this account.' });
+      }
+      const options = { signal: controller.signal, assertActive };
+      let data;
+      if (punch) data = await executePunchRequest(message, options, generation.punch);
+      else if (locationPermission) data = await executeLocationPermissionRequest(options);
+      else if (message.path === OWN_CORRECTION_PATH) data = await executeOwnCorrection(message, options);
+      else data = await executeSchedulerRequest(message, options);
       clearTimeout(timeout);
       assertActive();
       if (message.kind === 'export') {
@@ -113,7 +133,16 @@ export default function SchedulerWebView() {
     {verified && !error && <WebView key={`${currentUser?.id}-${attempt}`} ref={web} source={{ uri: SCHEDULER_WEB_URL }}
       style={styles.container} onMessage={onMessage} incognito sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false}
       originWhitelist={['*']} onShouldStartLoadWithRequest={navigation => isSchedulerPage(navigation.url)}
-      onNavigationStateChange={navigation => { if (!isSchedulerPage(navigation.url)) setError('Scheduler opened an unexpected page. Please retry.'); }}
+      onLoadStart={({ nativeEvent }) => {
+        topLevelUrl.current = isSchedulerPage(nativeEvent.url) ? nativeEvent.url : '';
+      }}
+      onNavigationStateChange={({ url }) => {
+        if (isSchedulerPage(url)) topLevelUrl.current = url;
+        else {
+          topLevelUrl.current = '';
+          setError('Scheduler opened an unexpected page. Please retry.');
+        }
+      }}
       onError={() => setError('Scheduler could not load. Check your connection and retry.')}
       onHttpError={event => { if (isSchedulerPage(event.nativeEvent.url)) setError('Scheduler is temporarily unavailable. Please retry.'); }}
       onContentProcessDidTerminate={() => setError('Scheduler was interrupted. Reload to see the latest saved information.')}
@@ -127,6 +156,13 @@ export default function SchedulerWebView() {
         : <><ActivityIndicator color="#EF4444" /><Text style={styles.message}>Loading Scheduler…</Text></>}
     </View>}
   </View>;
+}
+
+function newGeneration() {
+  return {
+    active: true, controllers: new Set<AbortController>(), ids: new Set<string>(),
+    punch: { pending: null, submitting: false },
+  };
 }
 
 const styles = StyleSheet.create({
