@@ -12,6 +12,20 @@ export function isSchedulerPage(url: string, expected = SCHEDULER_WEB_URL): bool
   } catch { return false; }
 }
 
+export function schedulerRecoveryUrl(section: unknown, panel: unknown, timesheetWeek?: unknown): string | null {
+  if (typeof section !== 'string' || !['overview', 'week', 'teams', 'employees', 'settings',
+    'my-schedule', 'my-availability', 'my-coverage', 'timesheets', 'payroll', 'history'].includes(section)) return null;
+  const url = new URL(SCHEDULER_WEB_URL);
+  url.searchParams.set('section', section);
+  if (panel === 'my-timesheets' || (section === 'my-schedule' && panel === 'time-tracking-settings')) {
+    url.searchParams.set('panel', panel);
+  }
+  if (panel === 'my-timesheets' && typeof timesheetWeek === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(timesheetWeek)) {
+    url.searchParams.set('timesheetWeek', timesheetWeek);
+  }
+  return url.href;
+}
+
 export function isSchedulerMessageSource(
   sourceUrl: string,
   topLevelUrl: string,

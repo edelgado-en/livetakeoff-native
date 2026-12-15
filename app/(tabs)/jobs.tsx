@@ -13,6 +13,8 @@ import {
   Dimensions,
   ScrollView,
   Alert,
+  Platform,
+  useWindowDimensions,
 } from "react-native";
 import LottieView from "lottie-react-native";
 import { useFocusEffect } from "@react-navigation/native";
@@ -33,6 +35,9 @@ const screenWidth = Dimensions.get("window").width;
 const isTablet = screenWidth >= 768; // adjust as needed for your breakpoint
 
 export default function JobsScreen() {
+  const { fontScale } = useWindowDimensions();
+  const android = Platform.OS === "android";
+  const scaled = (fontSize: number) => android ? { fontSize: fontSize * fontScale } : undefined;
   useRegisterPushTokenOnce();
 
   const { currentUser } = useContext(AuthContext);
@@ -528,8 +533,8 @@ export default function JobsScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
-        <View style={styles.headerContainer}>
-          <Text style={styles.title}>LiveTakeoff</Text>
+        <View style={[styles.headerContainer, Platform.OS === 'android' && styles.adaptiveHeader]}>
+          <Text allowFontScaling={!android} style={[styles.title, android && styles.adaptiveTitle, scaled(28)]}>LiveTakeoff</Text>
 
           {(currentUser.isAdmin ||
             currentUser.isSuperUser ||
@@ -628,7 +633,7 @@ export default function JobsScreen() {
         </View>
 
         <View style={{ marginBottom: 10, marginLeft: isTablet ? 0 : 8 }}>
-          <Text>
+          <Text allowFontScaling={!android} style={scaled(14)}>
             {totalJobs.toLocaleString("en-US")}{" "}
             {activeTab === "open" ? "Open" : "Completed"} Jobs
           </Text>
@@ -649,8 +654,8 @@ export default function JobsScreen() {
           >
             <View style={styles.emptyContainer}>
               <Ionicons name="document-outline" size={64} color="#9CA3AF" />
-              <Text style={styles.emptyTitle}>No jobs found</Text>
-              <Text style={styles.emptySubtitle}>
+              <Text allowFontScaling={!android} style={[styles.emptyTitle, scaled(20)]}>No jobs found</Text>
+              <Text allowFontScaling={!android} style={[styles.emptySubtitle, scaled(16)]}>
                 Get started by creating a new job.
               </Text>
             </View>
@@ -701,6 +706,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 16,
     marginBottom: 16,
+  },
+  adaptiveHeader: {
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  adaptiveTitle: {
+    flexShrink: 1,
   },
   title: {
     fontSize: 28,

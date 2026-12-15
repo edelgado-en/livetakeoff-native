@@ -127,7 +127,7 @@ function navigation(userValue,rootGate){
  Navigator.Screen=({name})=>React.createElement('span',null,name+'|');
  const mock={
   'expo-router':{Tabs:Navigator,Stack:Navigator},
-  'react-native':{View:'div',Text:'span',StyleSheet:{create:s=>s},Platform:{OS:'ios'},AppState:{addEventListener:()=>({remove(){}})}},
+  'react-native':{View:'div',Text:'span',StyleSheet:{create:s=>s},Platform:{OS:'ios'},useWindowDimensions:()=>({fontScale:1}),AppState:{addEventListener:()=>({remove(){}})}},
   '@expo/vector-icons':{Ionicons:()=>null,MaterialIcons:()=>null},
   '../../providers/AuthProvider':{AuthContext:context},'../providers/AuthProvider':{AuthContext:context},
   '../providers/PhotoUploadProvider':{},'expo-status-bar':{},'@expo-google-fonts/inter':{},

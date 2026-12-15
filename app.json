@@ -2,7 +2,7 @@
   "expo": {
     "name": "LiveTakeoff",
     "slug": "livetakeoff",
-    "version": "1.26.0",
+    "version": "1.26.1",
     "orientation": "portrait",
     "icon": "./assets/app_icon.png",
     "plugins": [
@@ -20,6 +20,7 @@
         }
       ],
       "./plugins/with-optional-punch-location",
+      "./plugins/with-android-font-scale",
       [
         "expo-image-picker",
         {

@@ -1,13 +1,21 @@
 import { Tabs } from "expo-router";
 import { useContext } from "react";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
-import { Platform } from "react-native";
+import { Platform, Text, useWindowDimensions } from "react-native";
 
 import { AuthContext } from "../../providers/AuthProvider";
 import { canUseOperations, canUseNativeScheduler } from "../../utils/moduleAccess";
 
 export default function TabsLayout() {
   const { currentUser } = useContext(AuthContext);
+  const { fontScale } = useWindowDimensions();
+  const android = Platform.OS === "android";
+
+  const tabLabel = (label: string) => android
+    ? ({ color }: { color: string }) => (
+        <Text allowFontScaling={false} style={{ color, fontSize: 12 * fontScale, textAlign: "center" }}>{label}</Text>
+      )
+    : label;
 
   const canCreateJob =
     currentUser?.isAdmin ||
@@ -22,8 +30,8 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarStyle: {
           position: "absolute",
-          backgroundColor: "#ef4444",
-          height: Platform.OS === "ios" ? 90 : 100,
+          backgroundColor: android ? "#b91c1c" : "#ef4444",
+          height: android ? 100 + Math.max(0, fontScale - 1) * 40 : 90,
           paddingBottom: 15,
           paddingTop: 10,
           borderTopWidth: 0,
@@ -38,7 +46,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="jobs"
           options={{
-            tabBarLabel: "Home",
+            tabBarLabel: tabLabel("Home"),
             tabBarIcon: ({ color }) => <Ionicons name="home" size={24} color={color} />,
           }}
         />
@@ -47,6 +55,7 @@ export default function TabsLayout() {
           options={{
             headerShown: true,
             title: "New Job",
+            tabBarLabel: tabLabel("New Job"),
             href: canCreateJob ? undefined : null,
             tabBarIcon: ({ color }) => <MaterialIcons name="work-outline" size={26} color={color} />,
           }}
@@ -56,7 +65,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="schedule"
           options={{
-            tabBarLabel: "Scheduler",
+            tabBarLabel: tabLabel("Scheduler"),
             tabBarStyle: { display: "none" },
             tabBarIcon: ({ color }) => <Ionicons name="calendar-outline" size={24} color={color} />,
           }}
@@ -65,7 +74,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="more"
         options={{
-          tabBarLabel: "More",
+          tabBarLabel: tabLabel("More"),
           tabBarIcon: ({ color }) => <Ionicons name="ellipsis-horizontal-circle" size={24} color={color} />,
         }}
       />
