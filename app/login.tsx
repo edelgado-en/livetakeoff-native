@@ -19,10 +19,12 @@ import { useAuth } from "../hooks/useAuth";
 import { TextInput } from "react-native-paper";
 import type { ReactivationNotice } from "../services/loginService";
 import { signedInLanding } from '../utils/moduleAccess';
+import MfaVerification from '../components/MfaVerification';
+import { MfaLoginError, type MfaChallenge, type VerifiedLogin } from '../services/loginService';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, completeLogin } = useAuth();
   const insets = useSafeAreaInsets();
 
   const [email, setEmail] = useState("");
@@ -30,12 +32,24 @@ export default function LoginScreen() {
   const [secure, setSecure] = useState(true);
   const [loading, setLoading] = useState(false);
   const [reactivation, setReactivation] = useState<ReactivationNotice | null>(null);
+  const [mfaChallenge, setMfaChallenge] = useState<MfaChallenge | null>(null);
+  const finishMfa = async (data: VerifiedLogin) => {
+    setLoading(true);
+    try {
+      const user = await completeLogin(data);
+      if (!user) throw new Error('Unable to load your account.');
+      router.replace(signedInLanding(user));
+    } catch { setMfaChallenge(null); Alert.alert('Sign in again', 'Your verification completed, but we could not load your account. Please sign in again.'); }
+    finally { setLoading(false); }
+  };
 
   const handleLogin = async () => {
     setLoading(true);
     try {
       const result = await login(email, password);
-      if (result.kind === "reactivation") {
+      if (result.kind === 'mfa') {
+        setPassword(''); setMfaChallenge(result.challenge);
+      } else if (result.kind === "reactivation") {
         setPassword("");
         setReactivation(result.notice);
       } else if (result.user) {
@@ -44,7 +58,7 @@ export default function LoginScreen() {
         throw new Error("Could not fetch user");
       }
     } catch (err) {
-      Alert.alert("Login Failed", "Invalid email or password");
+      Alert.alert("Login Failed", err instanceof MfaLoginError ? err.message : "Invalid email or password");
     } finally {
       setLoading(false);
     }
@@ -62,6 +76,8 @@ export default function LoginScreen() {
       </View>
     );
   }
+
+  if (mfaChallenge) return <SafeAreaView style={styles.container}><ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingVertical: 32, paddingBottom: insets.bottom + 32 }]}><MfaVerification challenge={mfaChallenge} onComplete={finishMfa} onCancel={() => setMfaChallenge(null)} /></ScrollView></SafeAreaView>;
 
   if (reactivation) {
     return (

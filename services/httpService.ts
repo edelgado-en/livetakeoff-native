@@ -9,6 +9,12 @@ export class ApiError extends Error {
   constructor(message: string, public status: number, public data: unknown) { super(message); }
 }
 
+const sessionExpiredListeners = new Set<() => void>();
+export const onSessionExpired = (listener: () => void) => {
+  sessionExpiredListeners.add(listener);
+  return () => { sessionExpiredListeners.delete(listener); };
+};
+
 const getToken = async () => {
   return await SecureStore.getItemAsync('accessToken');
 };
@@ -67,9 +73,12 @@ export const request = async (endpoint: string, options: RequestInit & { assertA
     if (newToken) {
       response = await makeRequest(newToken);
     } else {
+      // A policy change (including enabling MFA) can revoke a live session.
+      // Do not clear a newer login because an older request finished late.
+      if (await getToken() !== token) throw new ApiError('Account changed', 401, null);
       await SecureStore.deleteItemAsync('accessToken');
       await SecureStore.deleteItemAsync('refreshToken');
-
+      sessionExpiredListeners.forEach(listener => listener());
       router.replace('/login');
       throw new ApiError('Session expired', 401, { detail: 'Please sign in again.' });
     }

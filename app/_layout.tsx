@@ -64,7 +64,7 @@ export function AuthGate() {
     </Stack.Protected>
     <Stack.Protected guard={!!currentUser}>
       <Stack.Screen name="(tabs)" /><Stack.Screen name="user-profile" />
-      <Stack.Screen name="change-password" /><Stack.Screen name="module-access" />
+      <Stack.Screen name="change-password" /><Stack.Screen name="security" /><Stack.Screen name="module-access" />
     </Stack.Protected>
     <Stack.Protected guard={canUseNativeScheduler(currentUser)}><Stack.Screen name="scheduler" /></Stack.Protected>
     <Stack.Protected guard={canUseOperations(currentUser)}>

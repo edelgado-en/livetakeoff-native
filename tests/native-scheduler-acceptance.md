@@ -1,6 +1,6 @@
 # Native Scheduler acceptance — December 14, 2026
 
-Source changes remain local and uncommitted by the agent. At the user's request, iOS 1.26.0 (1.0.44) was built and uploaded to TestFlight on December 14; Apple validated it and made it available to the existing internal tester group. The user deployed the web integration. The API repository has no source changes or new migrations for this feature.
+The agent has not committed or pushed source changes. At the user's request, iOS 1.26.0 (1.0.44) was built and uploaded to TestFlight on December 14; Apple validated it and made it available to the existing internal tester group. The user deployed the web integration, subsequently confirmed TestFlight testing was complete, and authorized production release. The exact tested binary is now Waiting for Review with automatic release after Apple approval. The API repository has no source changes or new migrations for this feature.
 
 ## Approved scope
 
@@ -62,7 +62,9 @@ Commands: `node --test tests/scheduler-session.test.cjs tests/scheduler.test.cjs
 
 All 86 web Scheduler tests passed again. The standard web production build passed with the existing warnings. A strict `CI=true` build treats the existing repository-wide ESLint/autoprefixer warnings as errors and fails; those unrelated warnings were not changed. Native device checks below remain required; React rendering tests and the browser harness do not establish TestFlight readiness.
 
-## Blocked / not yet verified
+## Agent verification limits before user TestFlight acceptance
+
+These are the limits of the agent's independent device verification. On December 14, the user reported that TestFlight testing was complete and requested release. No per-scenario device results were supplied; this report does not relabel the following areas as independently tested by the agent.
 
 - iOS and Android native device UI, including real WebView startup/handshake, keyboard/date/time inputs, safe areas, Android Back, app background/resume, cold relaunch, native share sheet, and permission changes while the app is open. The Android emulator started, but this session's UI controller could not select its window; iOS simulator tooling reported that additional packages require installation. JS export and browser checks do not replace these checks.
 - Exact working-time entry in the mobile browser automation: the automation did not commit the browser's segmented `input[type=time]`. The draft/publish UI round used Start pending; time values and API transport were tested separately. Real phone time entry remains required.
@@ -73,10 +75,10 @@ All 86 web Scheduler tests passed again. The standard web production build passe
 ## Release requirements
 
 1. Complete: the user deployed the web integration. The production `/native/scheduler` entry and updated bridge/mobile stylesheet were verified on December 14.
-2. iOS build complete: TestFlight 1.26.0 (1.0.44) includes the new native dependencies. Complete the native checks above with fictional/staging users. Android preview and device acceptance remain outstanding.
+2. iOS build and user acceptance complete: TestFlight 1.26.0 (1.0.44) includes the new native dependencies, and the user confirmed testing was complete. Android preview and device acceptance remain outstanding and are outside this iOS release.
 3. Confirm required PMs already have the appropriate Scheduler access flag and a Schedule Profile; this change performs no bulk account changes.
 
-Do not label this production-ready until the native-device checks are complete. No known in-scope defect is intentionally left unresolved, but untested native paths remain material release requirements.
+The production submission follows the user's completed TestFlight acceptance and explicit release request. No known in-scope defect is intentionally left unresolved. The independent verification limits above remain recorded; acceptance does not imply an absence of unknown bugs.
 
 ## TestFlight delivery — December 14
 
@@ -84,4 +86,12 @@ Do not label this production-ready until the native-device checks are complete. 
 - [Apple submission](https://expo.dev/accounts/edelgado/projects/livetakeoff/submissions/acea6dc9-b300-4311-a333-5e65983b73f1): finished at 10:52:53 AM ET.
 - App Store Connect: processing `VALID`, internal state `IN_BETA_TESTING`, not expired. Existing `Team (Expo)` internal group has the build assigned and includes Enrique's tester account.
 - Production web integration: user-deployed commit `3de82820422045db02b62220fbadcebbb12470cf`; the live bundle includes `/native/scheduler`, `lto.scheduler.v1`, and the verified mobile layout changes.
-- No public App Store release was submitted for 1.26.0. TestFlight availability establishes delivery, not completion of the device acceptance checks above.
+- At TestFlight delivery, no public App Store release had been submitted. Subsequent user acceptance and production submission are recorded below.
+
+## User acceptance and production submission — December 14
+
+- User statement: “testing in testflight is completed. Go ahead and make a production release.” This is user-reported iOS device acceptance, not an additional agent-run device test.
+- Submitted the same 1.26.0 (1.0.44) binary; Apple build ID `7b4be872-5b2f-4405-9685-0def586904f5`. No rebuild or source push was performed by the agent.
+- App Store version ID `3bc440b5-b513-45df-9078-a4e27e1e6340`; all 15 inherited screenshots, release notes, review-account presence, and the selected valid binary were verified.
+- [App Review submission](https://appstoreconnect.apple.com/apps/6748924512/distribution/reviewsubmissions/details/7de2a273-adca-47ae-9997-75825fad1825) accepted at December 14, 2026, 12:29:12 PM EST. Submission and version status: `WAITING_FOR_REVIEW`. Release mode: `AFTER_APPROVAL`.
+- Apple approval and public availability remain pending. No Android release, production database changes, or additional web/API deployments were performed for this release request.

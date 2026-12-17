@@ -7,13 +7,14 @@ import {
   type ReactNode,
 } from "react";
 import * as SecureStore from "expo-secure-store";
-import { requestLogin, type ReactivationNotice } from "../services/loginService";
+import { requestLogin, type ReactivationNotice, type MfaChallenge, type VerifiedLogin } from "../services/loginService";
 import { photoUploadQueue } from "../utils/photoUploadQueue";
-import { request, ApiError } from '../services/httpService';
+import { request, ApiError, onSessionExpired } from '../services/httpService';
 
 type User = Record<string, any>;
 type LoginResult =
   | { kind: "authenticated"; user: User | null }
+  | { kind: "mfa"; challenge: MfaChallenge }
   | { kind: "reactivation"; notice: ReactivationNotice };
 
 type AuthContextValue = {
@@ -22,6 +23,7 @@ type AuthContextValue = {
   authIsBootstrapping: boolean;
   setCurrentUser: (user: User | null) => void;
   login: (email: string, password: string) => Promise<LoginResult>;
+  completeLogin: (data: VerifiedLogin) => Promise<User | null>;
   logout: () => Promise<void>;
   refreshCurrentUser: () => Promise<User | null>;
 };
@@ -35,6 +37,7 @@ export const AuthContext = createContext<AuthContextValue>({
     return { kind: "authenticated", user: null };
   },
   logout: async () => {},
+  completeLogin: async () => null,
   refreshCurrentUser: async () => null,
 });
 
@@ -44,6 +47,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [authIsBootstrapping, setAuthIsBootstrapping] = useState(true);
   const session = useRef(0);
   const userRequest = useRef(0);
+
+  useEffect(() => onSessionExpired(() => {
+    session.current++;
+    setCurrentUser(null);
+    setToken(null);
+    void photoUploadQueue.setOwner(null).catch(() => {
+      console.warn('Unable to pause native transfers after session expiration.');
+    });
+  }), []);
 
   const fetchCurrentUser = useCallback(async (): Promise<User | null> => {
     const owner = session.current;
@@ -84,11 +96,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     loadToken();
   }, [fetchCurrentUser]);
 
-  const login = async (email: string, password: string): Promise<LoginResult> => {
-    const data = await requestLogin(email, password);
-    // Inactive customers remain signed out until recovery and a new login.
-    if (data.kind === "reactivation") return data;
-
+  const completeLogin = async (data: VerifiedLogin): Promise<User | null> => {
     // Stop the previous account's work before replacing device credentials.
     session.current++;
     await photoUploadQueue.setOwner(null);
@@ -96,8 +104,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     await SecureStore.setItemAsync("refreshToken", data.refresh);
     setToken(data.access);
 
-    const user = await fetchCurrentUser();
-    return { kind: "authenticated", user };
+    return fetchCurrentUser();
+  };
+
+  const login = async (email: string, password: string): Promise<LoginResult> => {
+    const data = await requestLogin(email, password);
+    if (data.kind !== 'authenticated') return data;
+    return { kind: 'authenticated', user: await completeLogin(data) };
   };
 
   const logout = async () => {
@@ -116,6 +129,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         currentUser,
         setCurrentUser,
         login,
+        completeLogin,
         logout,
         authIsBootstrapping,
         refreshCurrentUser: fetchCurrentUser,

@@ -61,6 +61,11 @@ export default function MoreScreen() {
             <MaterialIcons name="chevron-right" size={24} color="#6B7280" />
           </TouchableOpacity>
 
+          <TouchableOpacity style={styles.card} onPress={() => router.push('/security')}>
+            <View style={styles.cardContent}><MaterialIcons name="security" size={22} color="#6B7280" /><Text style={styles.cardText}>Security</Text></View>
+            <MaterialIcons name="chevron-right" size={24} color="#6B7280" />
+          </TouchableOpacity>
+
           {canUseOperations(currentUser) && (currentUser.isInternalCoordinator ||
             currentUser.isProjectManager) && (
             <>
