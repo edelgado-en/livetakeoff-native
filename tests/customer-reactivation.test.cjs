@@ -35,7 +35,7 @@ function load(relative, mocks, fetch) {
       if (name.startsWith('.')) return load(path.relative(root, path.resolve(path.dirname(filename), name + '.ts')), mocks, fetch);
       return require(name);
     },
-    fetch, AbortController, FormData, setTimeout, clearTimeout, console,
+    fetch, AbortController, FormData, setTimeout, clearTimeout, console, process,
   }, { filename });
   return module.exports;
 }

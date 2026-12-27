@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from './sessionStorage';
 import Toast from 'react-native-toast-message';
 import { router } from 'expo-router';
 

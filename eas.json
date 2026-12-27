@@ -22,9 +22,36 @@
       "android": {
         "buildType": "apk"
       }
+    },
+    "staging-preview": {
+      "extends": "preview",
+      "env": {
+        "EXPO_PUBLIC_LTO_STAGING": "true",
+        "EXPO_PUBLIC_LTO_STAGING_API_URL": "https://agile-beach-49152-c6dd318fa201.herokuapp.com/api",
+        "EXPO_PUBLIC_LTO_STAGING_SCHEDULER_URL": "https://time-tracking-d1--livetakeoff-staging.netlify.app/native/scheduler"
+      }
+    },
+    "staging-simulator": {
+      "extends": "staging-preview",
+      "ios": { "simulator": true }
+    },
+    "staging-store": {
+      "distribution": "store",
+      "environment": "preview",
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_LTO_STAGING": "true",
+        "EXPO_PUBLIC_LTO_STAGING_API_URL": "https://agile-beach-49152-c6dd318fa201.herokuapp.com/api",
+        "EXPO_PUBLIC_LTO_STAGING_SCHEDULER_URL": "https://time-tracking-d1--livetakeoff-staging.netlify.app/native/scheduler"
+      },
+      "android": { "buildType": "app-bundle" }
     }
   },
   "submit": {
+    "staging-store": {
+      "ios": { "ascAppId": "6748924512" },
+      "android": { "track": "internal" }
+    },
     "production": {
       "ios": {
         "ascAppId": "6748924512"

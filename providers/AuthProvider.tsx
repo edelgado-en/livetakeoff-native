@@ -6,7 +6,7 @@ import {
   useCallback,
   type ReactNode,
 } from "react";
-import * as SecureStore from "expo-secure-store";
+import * as SecureStore from "../services/sessionStorage";
 import { requestLogin, type ReactivationNotice } from "../services/loginService";
 import { photoUploadQueue } from "../utils/photoUploadQueue";
 import { request, ApiError } from '../services/httpService';

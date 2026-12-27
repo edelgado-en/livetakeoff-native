@@ -2,12 +2,25 @@
   "expo": {
     "name": "LiveTakeoff",
     "slug": "livetakeoff",
-    "version": "1.26.0",
+    "version": "1.26.1",
     "orientation": "portrait",
     "icon": "./assets/app_icon.png",
     "plugins": [
       "expo-font",
       "expo-notifications",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "If you are an employee using Time Tracking, LiveTakeoff uses your location when you submit a punch to check whether you are at your work site.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      "./plugins/with-optional-punch-location",
+      "./plugins/with-android-font-scale",
       [
         "expo-image-picker",
         {
@@ -53,6 +66,8 @@
         "backgroundColor": "#E52529"
       },
       "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.RECORD_AUDIO"

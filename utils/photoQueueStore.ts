@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import type { QueuedPhotos } from './photoQueueTypes';
+import { isStaging } from '../services/apiConfig';
 
-const root = `${FileSystem.documentDirectory}job-photo-queue/`;
-const prefix = 'job-photo-queue:v1:';
+const queueName = isStaging ? 'staging-job-photo-queue' : 'job-photo-queue';
+const root = `${FileSystem.documentDirectory}${queueName}/`;
+const prefix = `${queueName}:v1:`;
 const key = (owner: string) => `${prefix}${encodeURIComponent(owner)}`;
 
 // Persist relative paths: iOS may change the app container path after an update.

@@ -1,0 +1,14 @@
+node_modules/
+.expo/
+.DS_Store
+expo-env.d.ts
+__pycache__/
+*.pyc
+.env
+.env.*
+credentials.json
+*.p8
+*.p12
+*.pem
+*.jks
+*.keystore
