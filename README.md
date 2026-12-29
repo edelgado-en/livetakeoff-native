@@ -333,3 +333,38 @@ The two overrides are development-only; release JS always uses the production AP
 December 14 TestFlight delivery: iOS **1.26.0 (1.0.44)** was built and uploaded at the user's request. The [signed EAS build](https://expo.dev/accounts/edelgado/projects/livetakeoff/builds/85f0b43a-c385-46c2-83b6-69d04b125b66) and [Apple submission](https://expo.dev/accounts/edelgado/projects/livetakeoff/submissions/acea6dc9-b300-4311-a333-5e65983b73f1) finished successfully. Apple reports `VALID` / `IN_BETA_TESTING`; the build is assigned to the existing `Team (Expo)` internal group, which includes Enrique. The user deployed the web integration, and the live entry, bridge, and mobile stylesheet were verified.
 
 December 14 production submission: the user confirmed TestFlight testing was complete and requested production release. The exact tested **1.26.0 (1.0.44)** binary was selected without rebuilding. At **12:29 PM EST**, Apple accepted [App Review submission 7de2a273-adca-47ae-9997-75825fad1825](https://appstoreconnect.apple.com/apps/6748924512/distribution/reviewsubmissions/details/7de2a273-adca-47ae-9997-75825fad1825). Both submission and version were verified as **Waiting for Review**, with automatic release after approval. The existing store listing, all 15 screenshots, and review account were retained; release notes describe the Scheduler feature. Public availability still depends on Apple approval. The user's device acceptance is recorded separately from the agent's automated/local verification; no Android release was performed.
+
+## SMS MFA iOS release — December 17
+
+The user requested an iOS release after releasing the web/API MFA support.
+Mobile login with MFA on and off passed the real local API acceptance matrix
+for both platform branches and affected roles. See
+[MFA acceptance results](tests/mfa-acceptance.md) for the checks and device-testing
+limits. No production MFA settings were changed during this release preparation.
+
+iOS **1.27.0 (1.0.55)** was built successfully with the production profile:
+[EAS build](https://expo.dev/accounts/edelgado/projects/livetakeoff/builds/4984d692-1294-403f-977f-4704e400942a).
+[Apple upload](https://expo.dev/accounts/edelgado/projects/livetakeoff/submissions/25c70e24-64e5-40d1-8985-f3d1f62d16fa)
+finished successfully at 9:39 AM EST for that exact build. Expo rejected the initial automatic upload request
+because its changelog option requires Enterprise; upload was scheduled separately
+without that option, using the same binary.
+
+The 1.27.0 App Store draft (`df2f04f5-7256-4dc1-a0ec-19a6a24ca569`) is prepared
+with MFA release notes, the existing listing and review details, and all 15
+screenshots. Apple reports the binary as `VALID`, and build ID
+`8970ed1d-8948-4da9-97ac-ede987c067d2` is selected on that draft. TestFlight test
+notes were saved. The first group assignment request returned a build-resource
+404; subsequent read-only verification confirmed assignment to the existing
+`Team (Expo)` internal group, including Enrique. Apple's public API confirms
+`IN_BETA_TESTING`. The installed SDK's filtered beta-details query returned an
+empty list, so that query alone did not establish the build's availability.
+After TestFlight delivery, the user explicitly requested production release.
+At **10:01 AM EST on December 17, 2026**, Apple accepted
+[App Review submission b9397c7a-011b-4581-af2c-319cf66277c8](https://appstoreconnect.apple.com/apps/6748924512/distribution/reviewsubmissions/details/b9397c7a-011b-4581-af2c-319cf66277c8).
+Both the submission and version were verified as **Waiting for Review**, with
+the exact existing **1.27.0 (1.0.55)** binary selected and automatic release after
+approval retained. It is not yet publicly available. No additional physical-device
+testing was performed during submission, and the user did not separately report
+the results of the final device checklist. The automated/local acceptance evidence
+and its limits remain recorded above. The older 1.26.1 staging builds were not
+selected or changed. No source commits/pushes or Android release were performed.
